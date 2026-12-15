@@ -1,0 +1,1909 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bike service tracker</title>
+<meta name="description" content="Free bike service tracker for road, gravel, mountain and hybrid bikes. Add your bikes, log rides, see when each job is due, and share your bike with friends.">
+<meta property="og:title" content="Bike service tracker">
+<meta property="og:description" content="A maintenance schedule built around each of your bikes. Log rides, see which jobs are due next, and share with friends.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+  /* Look: saddle-leather brown on warm cream, olive for "fine", sand panels behind the bike drawings.
+     Layout: one centred column with a top nav. Views are switched by the URL hash. */
+  :root {
+    color-scheme: light;
+    --bg: #f3ebdb;
+    --surface: #fbf6ec;
+    --sand: #e8dcc3;
+    --ink: #2c1e12;
+    --muted: #6d5946;
+    --line: #dccfb6;
+    --accent: #6b4226;
+    --on-accent: #fbf6ec;
+    --good: #4d6a2a;
+    --warn: #96600f;
+    --bad: #a5301d;
+    --font-display: "Space Grotesk", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1e1710; --surface: #292018; --sand: #35291d; --ink: #f1e7d5; --muted: #b8a68e; --line: #3d3024;
+      --accent: #d6a370; --on-accent: #1e1710; --good: #9cc66b; --warn: #e3ab4b; --bad: #ee7c63;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1e1710; --surface: #292018; --sand: #35291d; --ink: #f1e7d5; --muted: #b8a68e; --line: #3d3024;
+    --accent: #d6a370; --on-accent: #1e1710; --good: #9cc66b; --warn: #e3ab4b; --bad: #ee7c63;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+    padding-block: 12px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+  h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+  h1 { font-size: 2rem; line-height: 1.1; font-weight: 700; }
+  h2 { font-size: 1.125rem; font-weight: 700; }
+  h3 { font-size: 1rem; font-weight: 700; }
+  p { margin: 0; }
+  a { color: var(--accent); }
+
+  nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding-block: 10px; border-bottom: 1px solid var(--line); }
+  .brand { font-family: var(--font-display); font-weight: 700; font-size: 1.0625rem; color: var(--ink); text-decoration: none; }
+  .links { display: flex; flex-wrap: wrap; gap: 4px 4px; }
+  .links a { color: var(--muted); text-decoration: none; font-weight: 500; font-size: 0.9375rem; padding: 6px 9px; border-radius: 8px; }
+  .links a[aria-current="page"] { color: var(--ink); background: var(--surface); border: 1px solid var(--line); padding: 5px 8px; }
+
+  .view { display: flex; flex-direction: column; gap: 22px; }
+  .lede { color: var(--muted); max-width: 60ch; }
+  .lede strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  label, .lab { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .hint { font-size: 0.8125rem; color: var(--muted); }
+  input[type="text"], input[type="number"], input[type="email"], input[type="password"], select {
+    font: inherit; font-size: 1rem; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; width: 100%; min-width: 0;
+  }
+  input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--ink); max-width: 100%; }
+  .check { display: flex; align-items: flex-start; gap: 10px; font-size: 0.9375rem; font-weight: 500; color: var(--ink); text-transform: none; letter-spacing: 0; }
+  .check input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); flex: none; }
+  .msg { font-size: 0.875rem; color: var(--bad); min-height: 1.3em; }
+  .msg.ok { color: var(--good); }
+
+  button, .btn {
+    font: inherit; font-weight: 600; font-size: 0.9375rem; cursor: pointer; text-decoration: none; display: inline-block;
+    border-radius: 8px; padding: 10px 16px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink);
+  }
+  button.primary, .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  button.small { padding: 6px 12px; font-size: 0.875rem; }
+  .linkbtn { background: none; border: none; padding: 4px 0; color: var(--muted); text-decoration: underline; font-weight: 500; font-size: 0.875rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border-radius: 999px; padding: 6px 14px; font-size: 0.875rem; }
+  .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+  .pic { background: var(--sand); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pic svg { width: 100%; height: 100%; padding: 10px; }
+  svg.bike .frame { stroke: var(--accent); }
+  svg.bike .ink { stroke: var(--ink); }
+  svg.bike .soft { stroke: var(--muted); }
+  svg.bike .ground { stroke: var(--line); }
+  svg.bike .mot { fill: var(--sand); stroke: var(--ink); }
+  .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  button.look { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; text-align: center; font-size: 0.8125rem; border-radius: 10px; }
+  button.look .pic { height: 66px; border-radius: 6px; }
+  button.look .pic svg { padding: 4px; }
+  button.look[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .hero { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .hero .pic { height: 210px; }
+
+  .bikes { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .bikecard { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .bikecard .pic { height: 150px; }
+  .bikecard .info { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .bikecard .sub { font-size: 0.875rem; color: var(--muted); }
+
+  .group { display: flex; flex-direction: column; gap: 10px; }
+  .group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .group-head .count { font-size: 0.8125rem; color: var(--muted); }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  details.job { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  details.job > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+  details.job > summary::-webkit-details-marker { display: none; }
+  .job-name { font-weight: 600; min-width: 0; }
+  .job-left { width: 100%; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; order: 3; }
+  .job-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+  .tone-good { --tone: var(--good); }
+  .tone-warn { --tone: var(--warn); }
+  .tone-bad { --tone: var(--bad); }
+  .bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: var(--tone); }
+  .tip { font-size: 0.9375rem; color: var(--muted); max-width: 62ch; }
+  .every { font-size: 0.8125rem; color: var(--muted); }
+  .every em { font-style: normal; color: var(--ink); font-weight: 500; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .rides { display: flex; flex-direction: column; }
+  .rides div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: 0.9375rem; }
+  .rides div:last-child { border-bottom: none; }
+  .rides span:last-child { color: var(--muted); }
+
+  .photo-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .photo-row .pic { width: 150px; height: 100px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
+
+  .banner { border-left: 4px solid var(--warn); }
+  .post .pic { height: 260px; border-radius: 8px; }
+  .person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .person:last-child { border-bottom: none; }
+  .person .actions { gap: 6px; }
+
+  .about h2 { margin-top: 4px; }
+  .about ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; max-width: 62ch; }
+  .about p { max-width: 62ch; }
+  .safety { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; padding: 12px 14px; background: var(--surface); }
+
+  footer { font-size: 0.8125rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; max-width: 62ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Main">
+    <a class="brand" href="#home">Bike service tracker</a>
+    <div class="links">
+      <a href="#home" data-link="home">My jobs</a>
+      <a href="#ride" data-link="ride">Log a ride</a>
+      <a href="#bikes" data-link="bikes">My bikes</a>
+      <a href="#friends" data-link="friends" data-cloud>Friends</a>
+      <a href="#remind" data-link="remind">Reminders</a>
+      <a href="#account" data-link="account" data-cloud>Account</a>
+      <a href="#about" data-link="about">How it works</a>
+    </div>
+  </nav>
+
+  <noscript><p class="lede">This site needs JavaScript turned on to work.</p></noscript>
+
+  <!-- HOME -->
+  <main class="view" id="view-home" hidden>
+    <div class="card banner" id="trialBanner" hidden>
+      <p id="trialText"></p>
+      <div class="row"><a class="btn small" href="#account">See my account</a></div>
+    </div>
+    <div class="chips" id="chipsHome"></div>
+    <div id="heroHome"></div>
+    <div>
+      <h1 id="homeTitle">My jobs</h1>
+      <p class="lede" id="homeSub"></p>
+    </div>
+    <div class="row">
+      <button class="small" type="button" id="shareBtn">Share this bike</button>
+      <span class="msg" id="shareMsg" role="status"></span>
+    </div>
+    <div id="groups"></div>
+    <section class="group" id="historySec" hidden>
+      <div class="group-head"><h2>Recent work</h2></div>
+      <div class="card"><div class="rides" id="historyList"></div></div>
+    </section>
+  </main>
+
+  <!-- LOG A RIDE -->
+  <main class="view" id="view-ride" hidden>
+    <div class="chips" id="chipsRide"></div>
+    <div>
+      <h1>Log a ride</h1>
+      <p class="lede" id="rideSub">Every ride moves each job closer to its next service.</p>
+    </div>
+    <form class="card" id="rideForm" novalidate>
+      <div class="grid">
+        <div class="field">
+          <label for="rideMiles">Miles ridden</label>
+          <input id="rideMiles" type="number" inputmode="decimal" min="0" step="0.1" placeholder="e.g. 12.5">
+        </div>
+        <div class="field">
+          <label for="rideMins">Ride time in minutes (optional)</label>
+          <input id="rideMins" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 90">
+          <span class="hint">Used for suspension service. Leave blank and it is estimated from the miles.</span>
+        </div>
+      </div>
+      <label class="check" for="rideWet"><input id="rideWet" type="checkbox"> Wet or muddy ride</label>
+      <div class="row">
+        <button class="primary" type="submit">Save ride</button>
+        <span class="msg" id="rideMsg" role="status"></span>
+      </div>
+    </form>
+    <section class="group">
+      <div class="group-head"><h2>Recent rides</h2><span class="count" id="rideTotals"></span></div>
+      <div class="card"><div class="rides" id="rideList"></div></div>
+    </section>
+  </main>
+
+  <!-- MY BIKES -->
+  <main class="view" id="view-bikes" hidden>
+    <div>
+      <h1>My bikes</h1>
+      <p class="lede">Each bike has its own schedule, rides and photo.</p>
+    </div>
+    <div class="bikes" id="bikeCards"></div>
+    <div class="row"><button class="primary" type="button" id="addBike">Add a bike</button></div>
+    <div class="card">
+      <h2>Back up and restore</h2>
+      <p class="lede">Save all your bikes, rides and photos to a file, or load a saved file back in. It is a good way to move to a new phone or computer, and a safety copy in case your browser data is cleared.</p>
+      <div class="row">
+        <button type="button" id="exportBtn">Back up my bikes</button>
+      </div>
+      <div class="field">
+        <label for="importFile">Restore from a backup file</label>
+        <input id="importFile" type="file" accept=".json,application/json">
+      </div>
+      <p class="msg" id="backupMsg" role="status"></p>
+    </div>
+  </main>
+
+  <!-- ADD OR EDIT A BIKE -->
+  <main class="view" id="view-edit" hidden>
+    <div>
+      <h1 id="editTitle">Set up your first bike</h1>
+      <p class="lede" id="editSub">Answer a few questions and the schedule is built around your bike and how you ride it. You can change any answer later.</p>
+      <p class="hint" id="signinHint" hidden>Already have an account? <a href="#account">Sign in</a> to get your bikes back.</p>
+    </div>
+    <form class="card" id="bikeForm" novalidate>
+      <div class="field">
+        <span class="lab" id="lookLabel">Pick the closest match to your bike</span>
+        <div class="looks" id="looks" role="group" aria-labelledby="lookLabel"></div>
+        <span class="hint">This sets the picture and fills in the type, suspension and motor answers below. You can still change them.</span>
+      </div>
+      <div class="grid">
+        <div class="field">
+          <label for="fName">Bike name (optional)</label>
+          <input id="fName" type="text" maxlength="40" placeholder="e.g. Trail bike">
+        </div>
+        <div class="field">
+          <label for="fType">Type of bike</label>
+          <select id="fType">
+            <option value="road">Road</option>
+            <option value="gravel">Gravel</option>
+            <option value="mtb" selected>Mountain</option>
+            <option value="hybrid">Hybrid or commuter</option>
+          </select>
+        </div>
+      </div>
+      <label class="check" for="fEbike"><input id="fEbike" type="checkbox"> It has an electric motor (e-bike)</label>
+
+      <div class="grid">
+        <div class="field">
+          <label for="fDrive">Gears</label>
+          <select id="fDrive">
+            <option value="derail-mech" selected>Derailleur, mechanical shifting</option>
+            <option value="derail-elec">Derailleur, electronic shifting</option>
+            <option value="hub">Hub gears</option>
+            <option value="single">Single speed</option>
+          </select>
+        </div>
+        <div class="field" id="gearsField">
+          <label for="fGears">Rear gears</label>
+          <select id="fGears">
+            <option value="10">10 or fewer</option>
+            <option value="11" selected>11 or more</option>
+          </select>
+          <span class="hint">Newer chains are thinner, so they are replaced sooner.</span>
+        </div>
+        <div class="field">
+          <label for="fBrakes">Brakes</label>
+          <select id="fBrakes">
+            <option value="hyd" selected>Hydraulic disc</option>
+            <option value="mech">Mechanical (cable) disc</option>
+            <option value="rim">Rim brakes</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fTyres">Tyres</label>
+          <select id="fTyres">
+            <option value="tubes" selected>Inner tubes</option>
+            <option value="tubeless">Tubeless</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fSusp">Suspension</label>
+          <select id="fSusp">
+            <option value="none">None</option>
+            <option value="front" selected>Front fork only</option>
+            <option value="full">Front and rear (full suspension)</option>
+          </select>
+        </div>
+        <div class="field" id="brandField">
+          <label for="fBrand">Suspension brand</label>
+          <select id="fBrand">
+            <option value="rs">SRAM RockShox</option>
+            <option value="fox">FOX</option>
+            <option value="other" selected>Another brand, or not sure</option>
+          </select>
+          <span class="hint">Makers give different service intervals.</span>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label for="fCond">Weather you ride in</label>
+          <select id="fCond">
+            <option value="dry">Mostly dry</option>
+            <option value="mixed" selected>Mixed</option>
+            <option value="wet">Often wet or muddy</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fTerrain">Where you ride</label>
+          <select id="fTerrain">
+            <option value="tarmac">Roads and smooth paths</option>
+            <option value="mixed" selected>Mixed paths and tracks</option>
+            <option value="off">Trails and off-road</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fFreq">How often you ride</label>
+          <select id="fFreq">
+            <option value="daily">Every day or most days</option>
+            <option value="often">3 or 4 times a week</option>
+            <option value="weekly" selected>Once or twice a week</option>
+            <option value="rare">Once or twice a month</option>
+          </select>
+          <span class="hint">Sets how often a shop tune-up is suggested.</span>
+        </div>
+      </div>
+
+      <h3 id="startHead">Where it is at today</h3>
+      <div class="grid">
+        <div class="field">
+          <label for="fService">Last full service</label>
+          <select id="fService">
+            <option value="new">Brand new, or serviced just now</option>
+            <option value="recent">In the last 3 months</option>
+            <option value="mid" selected>3 to 12 months ago</option>
+            <option value="old">Over a year ago, or never</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fChain">Miles on the current chain (optional)</label>
+          <input id="fChain" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 400">
+        </div>
+        <div class="field" id="hoursField">
+          <label for="fHours">Hours since suspension service (optional)</label>
+          <input id="fHours" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 30">
+        </div>
+      </div>
+      <p class="hint">Unsure about the optional ones? Leave them blank. Jobs start from your best answer and sort themselves out as you log rides.</p>
+
+      <h3>Photo</h3>
+      <div class="photo-row">
+        <div class="pic" id="photoPreview"></div>
+        <div class="field">
+          <label for="fPhoto">Add a photo of your bike (optional)</label>
+          <input id="fPhoto" type="file" accept="image/*">
+          <button class="linkbtn" type="button" id="photoClear" hidden>Remove photo</button>
+          <span class="hint">This photo stays on this device. To show a bike to friends, post it on the Friends page. Without a photo you get a drawing.</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <button class="primary" type="submit" id="bikeSave">Build my schedule</button>
+        <span class="msg" id="bikeMsg" role="status"></span>
+      </div>
+    </form>
+
+    <div class="card" id="dangerCard" hidden>
+      <h3>Reset or remove</h3>
+      <div class="row">
+        <button class="small" type="button" id="freshBtn">Restart all jobs from today</button>
+        <button class="linkbtn" type="button" id="deleteBtn">Delete this bike</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- FRIENDS -->
+  <main class="view" id="view-friends" hidden>
+    <div>
+      <h1>Friends</h1>
+      <p class="lede">Share your bike with friends. Only friends you have accepted can see your posts.</p>
+    </div>
+    <div class="card" id="friendsGate" hidden>
+      <p class="lede" id="gateMsg"></p>
+      <div class="row"><a class="btn primary" id="gateBtn" href="#account">Go to my account</a></div>
+    </div>
+    <div class="view" id="friendsMain" hidden>
+      <form class="card" id="postForm" novalidate>
+        <h2>Share a bike</h2>
+        <div class="grid">
+          <div class="field">
+            <label for="pBike">Bike</label>
+            <select id="pBike"></select>
+          </div>
+          <div class="field">
+            <label for="pPhoto">Photo</label>
+            <input id="pPhoto" type="file" accept="image/*">
+          </div>
+        </div>
+        <div class="field">
+          <label for="pCaption">Caption (optional)</label>
+          <input id="pCaption" type="text" maxlength="280" placeholder="e.g. Fresh chain, ready for Sunday">
+        </div>
+        <div class="row">
+          <button class="primary" type="submit">Share with friends</button>
+          <span class="msg" id="postMsg" role="status"></span>
+        </div>
+        <p class="hint">Only share photos you are happy for your friends to see. Do not include other people's faces without asking.</p>
+      </form>
+      <section class="group"><h2>Feed</h2><div class="list" id="feed"></div></section>
+      <section class="group">
+        <h2>Add a friend</h2>
+        <form class="card" id="friendForm" novalidate>
+          <div class="field">
+            <label for="friendUser">Their username</label>
+            <input id="friendUser" type="text" maxlength="20" autocomplete="off" placeholder="e.g. trailrider">
+          </div>
+          <div class="row">
+            <button class="primary" type="submit">Send request</button>
+            <span class="msg" id="friendMsg" role="status"></span>
+          </div>
+        </form>
+      </section>
+      <div class="view" id="friendLists"></div>
+    </div>
+  </main>
+
+  <!-- REMINDERS -->
+  <main class="view" id="view-remind" hidden>
+    <div>
+      <h1>Reminders</h1>
+      <p class="lede">Two ways to be told when a job is due.</p>
+    </div>
+    <div class="card">
+      <h2>Add due dates to your calendar</h2>
+      <p class="lede">Download a calendar file with a 9am event for every job that is due in the next year, for all your bikes. Open it on your phone and your own calendar app reminds you, even when this site is closed. For jobs counted in miles or hours, the date is worked out from your last six weeks of riding.</p>
+      <div class="row">
+        <button class="primary" type="button" id="icsBtn">Download calendar file</button>
+        <span class="msg" id="icsMsg" role="status"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Notifications</h2>
+      <p class="lede">With notifications on, you get a message when you open this site and a job is due. Messages cannot arrive while the site is closed. For that, use the calendar file above.</p>
+      <div class="row">
+        <button type="button" id="notifyBtn">Turn on notifications</button>
+        <span class="msg" id="notifyMsg" role="status"></span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ACCOUNT -->
+  <main class="view" id="view-account" hidden>
+    <div>
+      <h1>Account</h1>
+      <p class="lede" id="acctSub">Sign in to keep your bikes on every device, add friends and share photos.</p>
+    </div>
+
+    <div class="card" id="acctOff" hidden>
+      <h2>Accounts are not switched on yet</h2>
+      <p class="lede">The site works fully without an account. Your bikes are saved on this device. The site owner needs to finish the setup to turn on accounts, syncing and friends.</p>
+    </div>
+
+    <div class="view" id="acctOut" hidden>
+      <div class="chips">
+        <button class="chip" type="button" data-tab="in" aria-pressed="true">Sign in</button>
+        <button class="chip" type="button" data-tab="up" aria-pressed="false">Create account</button>
+      </div>
+      <form class="card" id="authForm" novalidate>
+        <div class="field" id="unameField" hidden>
+          <label for="aUser">Username</label>
+          <input id="aUser" type="text" maxlength="20" autocomplete="username" placeholder="3 to 20 letters, numbers or _">
+          <span class="hint">Friends find you by this. Pick one that does not give away who you are.</span>
+        </div>
+        <div class="field">
+          <label for="aEmail">Email</label>
+          <input id="aEmail" type="email" autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="aPass">Password</label>
+          <input id="aPass" type="password" autocomplete="current-password" minlength="8">
+          <span class="hint">At least 8 characters.</span>
+        </div>
+        <label class="check" for="aAge" id="ageRow" hidden><input id="aAge" type="checkbox"> I am 13 or older and I have read how my data is used, in the privacy section of How it works.</label>
+        <div class="row">
+          <button class="primary" type="submit" id="authBtn">Sign in</button>
+          <span class="msg" id="authMsg" role="status"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="view" id="acctIn" hidden>
+      <div class="card">
+        <h2 id="acctName"></h2>
+        <p class="lede" id="acctMail"></p>
+        <p id="acctPlan"></p>
+        <div class="row">
+          <a class="btn primary" id="subLink" target="_blank" rel="noopener" hidden>Subscribe</a>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Sync</h3>
+        <p class="lede" id="syncText">Your bikes are copied to your account so they follow you to any device.</p>
+        <div class="row"><button class="small" type="button" id="syncBtn">Sync now</button></div>
+      </div>
+      <div class="card">
+        <h3>Sign out or delete</h3>
+        <div class="row">
+          <button class="small" type="button" id="signOutBtn">Sign out</button>
+          <button class="small" type="button" id="signOutClearBtn">Sign out and remove my bikes from this device</button>
+        </div>
+        <div class="row">
+          <button class="linkbtn" type="button" id="deleteAcctBtn">Delete my account and online data</button>
+          <span class="msg" id="acctMsg" role="status"></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ABOUT -->
+  <main class="view about" id="view-about" hidden>
+    <div>
+      <h1>How it works</h1>
+      <p class="lede">A service schedule that fits each of your bikes, not a one-size-fits-all list.</p>
+    </div>
+    <h2>Where the intervals come from</h2>
+    <p>Each job starts from a common guideline, such as checking brake pads every two weeks or servicing a fork every 50 hours. Then it is shortened for the way you ride:</p>
+    <ul>
+      <li>Wet weather and off-road riding wear parts faster, so mileage and time intervals shrink.</li>
+      <li>An electric motor puts extra load on the chain and brakes, so those jobs come round sooner.</li>
+      <li>Your brakes, tyres, gears and suspension decide which jobs show up at all. A rim-brake bike has no brake fluid to bleed, and a tubeless setup gets sealant checks.</li>
+    </ul>
+    <h2>Reading the status</h2>
+    <ul>
+      <li><strong>Fine</strong> means under 80 percent of the interval has been used.</li>
+      <li><strong>Soon</strong> means 80 to 99 percent.</li>
+      <li><strong>Do it now</strong> means the interval has run out. After a wet or muddy ride, chain lube shows as due straight away.</li>
+    </ul>
+    <p>Tap any job to see the interval, how to do it, and a button to mark it done.</p>
+    <div class="safety">
+      <h3>Check your manuals</h3>
+      <p>These are general guides. Your bike and its parts come with their own service intervals, and those win. Brakes, wheels, forks and the frame are safety parts. If you are not sure how to check or fix one, take the bike to a shop.</p>
+    </div>
+    <h2 id="sources">Where the numbers come from</h2>
+    <p>These jobs follow published guidance. Open the source for the full detail, and follow your own bike's manual where it differs.</p>
+    <ul>
+      <li>Chain wear limits of 0.5% for 11-speed and wider chains and 0.75% for narrower chains: <a href="https://www.bikeradar.com/advice/workshop/how-to-know-when-its-time-to-replace-your-bicycle-chain" target="_blank" rel="noopener">BikeRadar</a>.</li>
+      <li>Brake pads at 3 mm including the backing plate, and discs at 0.3 mm of wear: SRAM support on <a href="https://support.sram.com/hc/en-us/articles/5927458875931-When-should-my-SRAM-brake-pads-be-replaced-" target="_blank" rel="noopener">pads</a> and <a href="https://support.sram.com/hc/en-us/articles/5927659863067-When-should-I-replace-my-SRAM-brake-rotor" target="_blank" rel="noopener">rotors</a>.</li>
+      <li>Brake bleeding, yearly for DOT fluid and every two years for mineral oil: SRAM support on <a href="https://support.sram.com/hc/en-us/articles/5927419450651-How-often-should-I-bleed-my-SRAM-DOT-brakes" target="_blank" rel="noopener">DOT</a> and <a href="https://support.sram.com/hc/en-us/articles/5926900330139-How-often-should-I-bleed-my-SRAM-DB8-mineral-oil-brakes" target="_blank" rel="noopener">mineral oil</a>.</li>
+      <li>RockShox suspension service at 50 and 200 hours: <a href="https://support.rockshox.com/hc/en-us/articles/4412306753947-How-often-should-I-service-my-RockShox-product" target="_blank" rel="noopener">RockShox support</a>.</li>
+      <li>FOX full service every 125 hours or yearly, as reported by <a href="https://watchmy.bike/blog/fork-and-shock-service-intervals" target="_blank" rel="noopener">a workshop guide</a>. FOX's own <a href="https://tech.ridefox.com/fox_tech_center/owners_manuals/013/Content/Service_Intervals.html" target="_blank" rel="noopener">older manual</a> lists shorter intervals, so check the manual for your model.</li>
+      <li>Tubeless sealant checks every three to six months, and a tyre-off inspection every 12 to 18 months: <a href="https://www.bikeradar.com/advice/workshop/tubeless-tyre-maintenance/" target="_blank" rel="noopener">BikeRadar</a>.</li>
+      <li>Shop tune-up frequency by how often you ride, and Bosch e-bike service every six months or 620 miles: <a href="https://www.ternbicycles.com/en/support/kb/200970/maintenance-schedule" target="_blank" rel="noopener">Tern</a>. Six-month and yearly e-bike services are also suggested by <a href="https://help.halfords.com/wss/fitting-service-repair/how-often-service-my-e-bike" target="_blank" rel="noopener">Halfords</a>.</li>
+    </ul>
+    <p>The rest, such as how often to check tyre pressure, bolts, headset, bottom bracket, pedals, cables and washing, are common workshop rules of thumb. They are not from one maker, so treat them as sensible starting points.</p>
+    <h2 id="privacy">Privacy</h2>
+    <p>Without an account, everything stays in your own browser and is not sent anywhere.</p>
+    <p>If you make an account, we store your email, your username, your bikes and rides, and any photos and captions you post. Your bikes and rides are visible only to you. Posts and photos are visible to you and to the friends you have accepted. Photo links are not secret, so anyone who is given a link to a photo can open it. We do not sell your data or show adverts.</p>
+    <p>You can delete your account from the Account page. That removes your profile, bikes, posts, friendships and uploaded photos. Payments are handled by Stripe, and we never see your card details.</p>
+    <p>You must be 13 or older to make an account.</p>
+  </main>
+
+  <footer>General guidance only. Follow your bike and component manuals, and see a bike shop for anything you are unsure about.</footer>
+</div>
+
+<!-- ============ SETUP: fill these in once you have made your Supabase project (see the setup guide) ============ -->
+<script>
+  window.BIKE_CONFIG = {
+    SUPABASE_URL: "",       // e.g. https://abcdxyz.supabase.co
+    SUPABASE_ANON_KEY: "",  // the public "anon" key from Supabase, Settings, API
+    PAY_LINK: ""            // your Stripe Payment Link, e.g. https://buy.stripe.com/xxxx (leave blank until you set up payments)
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+
+<script>
+(function () {
+  var DAY = 24 * 60 * 60 * 1000;
+  var KEY = "bike-service-tracker-v3";
+  var CFG = window.BIKE_CONFIG || {};
+
+  var sb = null;
+  try {
+    if (CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase) {
+      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+    }
+  } catch (e) { sb = null; }
+  var user = null, access = null, pushTimer = null, syncNote = "";
+
+  /* LOGIC START */
+  var SPEED = { road: 15, gravel: 11, mtb: 8, hybrid: 10 };
+  var COND = { dry: 1, mixed: 0.85, wet: 0.7 };
+  var TERR = { tarmac: 1, mixed: 0.9, off: 0.8 };
+  var TYRE_DAYS = { road: 3, gravel: 5, mtb: 7, hybrid: 14 };
+  var GROUPS = ["Drivetrain", "Brakes", "Wheels and tyres", "Suspension", "Frame and controls", "E-bike", "Whole bike"];
+  var FREQ_DAYS = { daily: 30, often: 60, weekly: 90, rare: 365 };
+
+  function factor(job, p) {
+    if (!job.scale) { return 1; }
+    var f = COND[p.cond] * TERR[p.terrain];
+    if (p.ebike && job.eb) { f *= 0.8; }
+    return Math.max(0.45, f);
+  }
+
+  function buildJobs(p) {
+    var J = [];
+    function add(group, id, name, unit, base, tip, opt) {
+      opt = opt || {};
+      var job = { group: group, id: id, name: name, unit: unit, base: base, tip: tip, scale: !!opt.scale, eb: !!opt.eb, alt: opt.alt || null };
+      job.every = Math.max(1, Math.round(base * factor(job, p)));
+      job.adjusted = job.every < base;
+      J.push(job);
+    }
+    var derail = p.drive === "derail-mech" || p.drive === "derail-elec";
+    var disc = p.brakes === "hyd" || p.brakes === "mech";
+    var chainTip;
+    if (derail && p.gears === "11") {
+      chainTip = "Measure with a chain checker tool. For 11-speed and wider chains, replace the chain at 0.5% stretch. Once it reaches 0.75%, the cassette and chainrings are likely worn too and should be replaced with it.";
+    } else if (derail) {
+      chainTip = "Measure with a chain checker tool. For 10-speed and narrower chains, replace the chain at 0.75% stretch. At 1%, replace the cassette too.";
+    } else {
+      chainTip = "Chain checkers are made for derailleur chains, so follow your bike maker's wear limit. Replace the chain when it is worn out, and check the sprockets at the same time.";
+    }
+
+    add("Drivetrain", "lube", "Clean and lube chain", "miles", 100,
+      "Wipe the chain clean, put a drop of lube on each link, then wipe off the excess. Do it after wet rides too.", { scale: true, eb: true });
+    add("Drivetrain", "wear", "Check chain wear", "miles", 300, chainTip, { scale: true, eb: true });
+    add("Drivetrain", "teeth", "Check chainring and sprocket teeth", "days", 180,
+      "Look for teeth that are hooked or shaped like shark fins. Worn teeth skip under load and need replacing, usually along with the chain.", { scale: true, eb: true });
+    if (p.drive === "derail-mech") {
+      add("Drivetrain", "shift", "Check shifting", "days", 30,
+        "Shift through every gear under light load. If it hesitates or jumps, turn the barrel adjuster a quarter turn and test again.", { scale: true });
+      add("Drivetrain", "cables", "Replace gear cables and housing", "days", 365,
+        "Fresh cables and housing stop sluggish shifting. Once a year is common, or sooner if shifting feels stiff.");
+    } else if (p.drive === "derail-elec") {
+      add("Drivetrain", "shift", "Check shifting and battery", "days", 30,
+        "Check the battery level and that every gear change is clean. Charge the battery as the maker advises.", { scale: true });
+    } else if (p.drive === "hub") {
+      add("Drivetrain", "shift", "Check hub gear shifting", "days", 90,
+        "Shift through every gear and check the indicator lines up. Follow the hub maker's service interval for its internals.");
+    }
+
+    add("Brakes", "pads", "Check brake pads", "days", 14,
+      disc ? "Look at the pads in the caliper. SRAM say to replace pads when the pad and its metal backing plate measure 3 mm or less together. Check your brake maker's number, and look more often in sand and dirt. Squeeze each lever to check it feels firm."
+           : "Check the wear lines on the pads and that they hit the rim, not the tyre. Replace pads that have worn to the line.",
+      { scale: true, eb: true });
+    if (disc) {
+      add("Brakes", "rotors", "Check brake discs", "days", 90,
+        "SRAM say to replace a disc once it has worn by 0.3 mm or reaches the minimum thickness stamped on it. Check it is straight, and wipe it with disc brake cleaner, not lube. Fit new pads of a different type with a new disc.", { scale: true, eb: true });
+    } else {
+      add("Brakes", "rims", "Check rim wear", "days", 90,
+        "Brake rims wear thin. Look for the wear indicator line or groove, and replace the rim when it shows.", { scale: true });
+    }
+    if (p.brakes === "hyd") {
+      add("Brakes", "bleed", "Bleed hydraulic brakes", "days", 365,
+        "SRAM say to bleed DOT fluid brakes at least once a year, and mineral oil brakes at least every two years, sooner if you ride hard or often. Use the fluid your brand specifies, and bleed sooner if the levers feel spongy.");
+    } else {
+      add("Brakes", "bcable", "Check brake cables", "days", 60,
+        "Look for frayed or rusty cable and adjust tension so both pads engage at the same point. Replace cables and housing yearly.", { scale: true });
+    }
+
+    add("Wheels and tyres", "pressure", "Check tyre pressure", "days", TYRE_DAYS[p.type] || 7,
+      "Use a pump with a gauge and stay inside the pressure range printed on the tyre sidewall. Check before rides, as tyres lose air.");
+    add("Wheels and tyres", "tyres", "Inspect tyres", "days", 30,
+      "Look for cuts, cracks, bulges and worn tread. Pick out any stones or glass.", { scale: true });
+    if (p.tyres === "tubeless") {
+      add("Wheels and tyres", "sealant", "Check tubeless sealant level", "days", 90,
+        "Sealant dries out over three to six months. Put the valve at six o'clock and dip a cable tie in like a dipstick. If more than about 1 cm of sealant shows on it, no top up is needed. Top up or replace it if it is low or dried into lumps.");
+      add("Wheels and tyres", "tlinspect", "Remove tyres and inspect tubeless setup", "days", 365,
+        "Take the tyre off every 12 to 18 months. Clean out old dried sealant, check the tyre and rim tape, then refit with fresh sealant.");
+    }
+    add("Wheels and tyres", "true", "Check wheels and spokes", "days", 90,
+      "Spin each wheel and watch the rim against the frame or brake. Check for loose or broken spokes. Check sooner after hard knocks.", { scale: true });
+    add("Wheels and tyres", "bearings", "Check wheel bearings", "days", 180,
+      "Hold the wheel and try to rock the axle side to side. Play or a gritty feel means the bearings need servicing.");
+
+    if (p.susp !== "none") {
+      add("Suspension", "sag", "Check suspension air pressure", "days", 14,
+        "Check pressure and sag with a shock pump. Air leaks out slowly, so the suspension settles lower over time.");
+      if (p.suspBrand === "fox") {
+        var yearly = { unit: "days", every: 365 };
+        add("Suspension", "forkfull", "Full fork service", "hours", 125,
+          "FOX's current advice, as reported by workshops, is a full service every 125 hours or once a year, whichever comes first. Older FOX manuals give shorter intervals, so check the manual for your fork.", { scale: true, alt: yearly });
+        if (p.susp === "full") {
+          add("Suspension", "shockfull", "Full rear shock service", "hours", 125,
+            "FOX's current advice, as reported by workshops, is a full service every 125 hours or once a year, whichever comes first. Check the manual for your shock.", { scale: true, alt: yearly });
+        }
+      } else {
+        var rs = p.suspBrand === "rs";
+        add("Suspension", "forklow", "Service fork lower legs", "hours", 50,
+          (rs ? "RockShox say to service the lower legs every 50 hours. " : "Many makers suggest about 50 hours. ") + "This replaces the lower leg oil and wiper seals.", { scale: true });
+        add("Suspension", "forkfull", "Full fork service", "hours", 200,
+          (rs ? "RockShox say to service the damper and spring every 200 hours, or every 100 hours on older forks such as a SID up to 2016. " : "Many makers suggest about 200 hours. ") + "A full service replaces the damper oil and internal seals.", { scale: true });
+        if (p.susp === "full") {
+          add("Suspension", "shockair", "Service rear shock air can", "hours", 50,
+            (rs ? "RockShox say to service the air can every 50 hours. " : "Many makers suggest about 50 hours. ") + "Clean and re-grease the air can and seals.", { scale: true });
+          add("Suspension", "shockfull", "Full rear shock service", "hours", 200,
+            (rs ? "RockShox say 200 hours for a Deluxe or Super Deluxe, and 100 hours for a Monarch, Vivid or Kage. " : "Many makers suggest about 200 hours. ") + "A full service replaces the damper oil and seals.", { scale: true });
+        }
+      }
+      if (p.susp === "full") {
+        add("Suspension", "pivots", "Check frame pivots", "days", 90,
+          "Check pivot bolts are tight to the torque in your frame manual and that the bearings have no play.", { scale: true });
+      }
+    }
+
+    add("Frame and controls", "wash", "Wash the bike", "days", 14,
+      "Use a bucket, soft brush and bike wash. Avoid a hard jet on bearings. Dry the chain and re-lube afterwards.", { scale: true });
+    add("Frame and controls", "bolts", "Check bolts are tight", "days", 30,
+      "Check stem, handlebar, seatpost clamp, saddle, brake and gear mounts, and wheel axles. Use a torque wrench and the numbers printed on each part.", { scale: true, eb: true });
+    add("Frame and controls", "headset", "Check headset play", "days", 30,
+      "Hold the front brake and rock the bike forwards and back. A knock or looseness means the headset needs adjusting.", { scale: true });
+    add("Frame and controls", "headsetsvc", "Service headset", "days", 365,
+      "Take it apart, clean the bearings and regrease. Do it more often in wet conditions.", { scale: true });
+    add("Frame and controls", "bb", "Check bottom bracket", "days", 90,
+      "Grab the cranks and push them side to side. Play, creaks or a gritty feel when you spin them mean the bearings are wearing.", { scale: true });
+    add("Frame and controls", "pedals", "Check pedals", "days", 180,
+      "Spin the pedals and check for play. Remove them, grease the threads and refit. The left pedal screws in the opposite way.");
+    add("Frame and controls", "frame", "Inspect frame and fork", "days", 90,
+      "Clean it and look for cracks, dents or paint lines that have split, especially around welds. Check after any crash.", { scale: true });
+
+    if (p.ebike) {
+      add("E-bike", "battery", "Check battery and contacts", "days", 30,
+        "Check the battery sits firmly and the contacts are clean and dry. Store and charge it as the maker advises.");
+      add("E-bike", "motor", "Check motor and battery mounts", "days", 60,
+        "Check the motor and battery mounting bolts to the maker's torque numbers.", { eb: true });
+      add("E-bike", "wires", "Check connectors and display", "days", 90,
+        "Look at the cables and connectors for damage or water, and check the display and buttons work.");
+      add("E-bike", "firmware", "Check for software updates", "days", 180,
+        "Check the maker's app or a dealer for motor and display updates.");
+      add("E-bike", "ebservice", "E-bike dealer service", "days", 182,
+        "For Bosch systems, Tern suggest a first check about a month or 125 miles after purchase, then a service every six months or about 620 miles, whichever comes first. A dealer also checks the motor software.", { alt: { unit: "miles", every: 620 } });
+    }
+
+    add("Whole bike", "tuneup", "Full tune-up at a shop", "days", FREQ_DAYS[p.freq] || 90,
+      "A mechanic checks and adjusts the whole bike and replaces worn parts. Tern suggest about monthly for daily all-weather riders, every two months for riders on 3 or 4 days a week, quarterly for once or twice a week, and yearly for light riders. Off-road riding may need it sooner.");
+    return J;
+  }
+
+  function usedOne(unit, every, s) {
+    if (unit === "miles") { return s.miles / every; }
+    if (unit === "hours") { return s.hours / every; }
+    return (Date.now() - s.at) / DAY / every;
+  }
+  function used(job, s, wet) {
+    if (job.id === "lube" && wet) { return 1; }
+    var u = usedOne(job.unit, job.every, s);
+    if (job.alt) { u = Math.max(u, usedOne(job.alt.unit, job.alt.every, s)); }
+    return u;
+  }
+  function tone(u) { return u >= 1 ? "bad" : (u >= 0.8 ? "warn" : "good"); }
+  function label(u) { return u >= 1 ? "Do it now" : (u >= 0.8 ? "Soon" : "Fine"); }
+
+  function paceFor(b) {
+    var cutoff = Date.now() - 42 * DAY, m = 0, h = 0;
+    b.rides.forEach(function (r) { if (r.t >= cutoff) { m += r.miles; h += r.hours; } });
+    return { m: m / 42, h: h / 42 };
+  }
+
+  function dueOne(b, s, unit, every) {
+    if (unit === "days") { return new Date(s.at + every * DAY); }
+    var pace = paceFor(b);
+    var perDay = unit === "miles" ? pace.m : pace.h;
+    if (!(perDay > 0)) { return null; }
+    var left = unit === "miles" ? every - s.miles : every - s.hours;
+    return new Date(Date.now() + Math.ceil(left / perDay) * DAY);
+  }
+  function dueDate(b, job) {
+    var s = b.jobs[job.id];
+    if (!s) { return null; }
+    if (used(job, s, b.wet) >= 1) { return new Date(Date.now() + DAY); }
+    var d1 = dueOne(b, s, job.unit, job.every);
+    var d2 = job.alt ? dueOne(b, s, job.alt.unit, job.alt.every) : null;
+    if (d1 && d2) { return d1.getTime() < d2.getTime() ? d1 : d2; }
+    return d1 || d2;
+  }
+
+  function icsEscape(s) { return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function icsDate(d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()); }
+  function icsStamp() {
+    var d = new Date();
+    return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + "T" + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + "Z";
+  }
+  function fold(line) {
+    var out = [];
+    while (line.length > 73) { out.push(line.slice(0, 73)); line = " " + line.slice(73); }
+    out.push(line);
+    return out.join("\r\n");
+  }
+  function icsText(bikes, nameOf) {
+    var L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Bike service tracker//EN", "CALSCALE:GREGORIAN"];
+    var count = 0, limit = Date.now() + 365 * DAY;
+    bikes.forEach(function (b) {
+      buildJobs(b.profile).forEach(function (j) {
+        var d = dueDate(b, j);
+        if (!d || d.getTime() > limit) { return; }
+        var day = icsDate(d);
+        count++;
+        L.push("BEGIN:VEVENT", "UID:" + b.id + "-" + j.id + "@bike-service-tracker", "DTSTAMP:" + icsStamp(),
+          "DTSTART:" + day + "T090000", "DTEND:" + day + "T093000",
+          "SUMMARY:" + icsEscape("Bike: " + j.name + " (" + nameOf(b) + ")"),
+          "DESCRIPTION:" + icsEscape(j.tip),
+          "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEscape(j.name), "TRIGGER:PT0S", "END:VALARM", "END:VEVENT");
+      });
+    });
+    L.push("END:VCALENDAR");
+    return { text: L.map(fold).join("\r\n") + "\r\n", count: count };
+  }
+  /* LOGIC END */
+
+  var OFFSETS = { "new": 0, recent: 45, mid: 180, old: 400 };
+  var TYPE_NAMES = { road: "Road bike", gravel: "Gravel bike", mtb: "Mountain bike", hybrid: "Hybrid bike" };
+  var BRAKE_NAMES = { hyd: "hydraulic disc brakes", mech: "mechanical disc brakes", rim: "rim brakes" };
+  var SUSP_NAMES = { none: "no suspension", front: "front suspension", full: "full suspension" };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+  function round1(n) { return Math.round(n * 10) / 10; }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function shortDate(t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
+
+  // ---------- Bike drawings ----------
+  var LOOKS = [
+    { k: "road",     name: "Road",         type: "road",   susp: "none",  ebike: false, bars: "drop",  tyre: 3.5, r: 44 },
+    { k: "gravel",   name: "Gravel",       type: "gravel", susp: "none",  ebike: false, bars: "drop",  tyre: 5.5, r: 43 },
+    { k: "hardtail", name: "Hardtail MTB", type: "mtb",    susp: "front", ebike: false, bars: "riser", tyre: 7,   r: 42 },
+    { k: "full",     name: "Full-sus MTB", type: "mtb",    susp: "full",  ebike: false, bars: "riser", tyre: 7.5, r: 42 },
+    { k: "emtb",     name: "Electric MTB", type: "mtb",    susp: "full",  ebike: true,  bars: "riser", tyre: 8,   r: 42 },
+    { k: "hybrid",   name: "Hybrid",       type: "hybrid", susp: "none",  ebike: false, bars: "flat",  tyre: 5,   r: 42, fender: true },
+    { k: "city",     name: "E-commuter",   type: "hybrid", susp: "none",  ebike: true,  bars: "swept", tyre: 5,   r: 42, fender: true, rack: true }
+  ];
+  function lookByKey(k) {
+    for (var i = 0; i < LOOKS.length; i++) { if (LOOKS[i].k === k) { return LOOKS[i]; } }
+    return null;
+  }
+  function defaultLookKey(type, susp, ebike) {
+    if (type === "road") { return "road"; }
+    if (type === "gravel") { return "gravel"; }
+    if (type === "mtb") { return susp === "full" ? (ebike ? "emtb" : "full") : "hardtail"; }
+    return ebike ? "city" : "hybrid";
+  }
+  function lookOf(p) { return lookByKey(p.look) || lookByKey(defaultLookKey(p.type, p.susp, p.ebike)); }
+
+  function bikeSVG(look, susp, ebike) {
+    var r = look.r, tyre = look.tyre;
+    var R = [62, 112], F = [238, 112], BB = [134, 112], S = [116, 62], HT = [206, 60], HB = [214, 80];
+    function ln(a, b, w, cls) { return '<line class="' + cls + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '" stroke-width="' + w + '"/>'; }
+    var s = '<svg class="bike" viewBox="0 0 300 170" role="img" aria-label="Drawing of a ' + look.name.toLowerCase() + ' bike" fill="none" stroke-linecap="round" stroke-linejoin="round">';
+    s += '<line class="ground" x1="10" y1="157" x2="290" y2="157" stroke-width="2"/>';
+    [R, F].forEach(function (c) {
+      var inner = r - tyre / 2 - 3;
+      s += '<circle class="ink" cx="' + c[0] + '" cy="' + c[1] + '" r="' + r + '" stroke-width="' + tyre + '"/>';
+      s += '<circle class="soft" cx="' + c[0] + '" cy="' + c[1] + '" r="' + inner + '" stroke-width="1.5"/>';
+      for (var k = 0; k < 12; k++) {
+        var a = k * Math.PI / 6;
+        s += '<line class="soft" x1="' + c[0] + '" y1="' + c[1] + '" x2="' + (c[0] + Math.cos(a) * inner).toFixed(1) + '" y2="' + (c[1] + Math.sin(a) * inner).toFixed(1) + '" stroke-width="0.8"/>';
+      }
+      s += '<circle class="ink" cx="' + c[0] + '" cy="' + c[1] + '" r="3" stroke-width="2"/>';
+      if (look.fender) {
+        var fr = r + tyre / 2 + 3, a1 = 200 * Math.PI / 180, a2 = 340 * Math.PI / 180;
+        s += '<path class="soft" d="M' + (c[0] + fr * Math.cos(a1)).toFixed(1) + ' ' + (c[1] + fr * Math.sin(a1)).toFixed(1) +
+          ' A' + fr + ' ' + fr + ' 0 0 1 ' + (c[0] + fr * Math.cos(a2)).toFixed(1) + ' ' + (c[1] + fr * Math.sin(a2)).toFixed(1) + '" stroke-width="2.5"/>';
+      }
+    });
+    if (look.rack) { s += ln([36, 56], [108, 56], 3, "soft") + ln([46, 56], R, 2, "soft"); }
+
+    s += ln(R, BB, 5, "frame") + ln(R, S, 4, "frame") + ln(BB, S, 5, "frame") + ln(S, HT, 5, "frame");
+    s += ln(BB, HB, 6, "frame") + ln(HT, HB, 7, "frame");
+    if (susp === "none") {
+      s += ln(HB, F, 5, "frame");
+    } else {
+      var M = [(HB[0] + F[0]) / 2 + 2, (HB[1] + F[1]) / 2];
+      s += ln(HB, M, 5, "soft") + ln(M, F, 8, "ink");
+    }
+    if (susp === "full") {
+      s += ln([126, 86], [92, 112], 6, "ink") + ln([126, 86], [92, 112], 2.5, "frame") + '<circle class="ink" cx="92" cy="112" r="3" stroke-width="2"/>';
+    }
+    s += ln(S, [112, 50], 3, "ink") + '<line class="ink" x1="98" y1="49" x2="126" y2="49" stroke-width="6"/>';
+    s += ln(HT, [210, 46], 4, "ink");
+    if (look.bars === "drop") {
+      s += '<path class="ink" d="M210 46 q20 -3 22 11 q2 13 -11 15" stroke-width="4"/>';
+    } else if (look.bars === "riser") {
+      s += '<line class="ink" x1="206" y1="46" x2="232" y2="40" stroke-width="4"/>';
+    } else if (look.bars === "swept") {
+      s += '<path class="ink" d="M208 46 q22 -10 14 12" stroke-width="4"/>';
+    } else {
+      s += '<path class="ink" d="M206 46 q14 -6 28 -4" stroke-width="4"/>';
+    }
+    if (ebike) {
+      s += '<rect class="mot" x="' + (BB[0] - 14) + '" y="' + (BB[1] - 12) + '" width="28" height="24" rx="7" stroke-width="3"/>';
+      s += ln([158, 102.4], [198, 86.4], 10, "soft");
+    }
+    s += '<circle class="ink" cx="' + BB[0] + '" cy="' + BB[1] + '" r="7" stroke-width="3"/>';
+    s += ln(BB, [BB[0] + 8, BB[1] + 17], 3, "ink") + ln([BB[0] + 3, BB[1] + 18], [BB[0] + 15, BB[1] + 18], 4, "ink");
+    s += '</svg>';
+    return s;
+  }
+  function picHTML(b) {
+    var p = b.profile;
+    return b.photo ? '<img src="' + b.photo + '" alt="Photo of ' + esc(bikeName(b)) + '">' : bikeSVG(lookOf(p), p.susp, p.ebike);
+  }
+
+  // ---------- Cleaning data that comes from a file or the cloud ----------
+  var ENUM = {
+    type: ["road", "gravel", "mtb", "hybrid"], drive: ["derail-mech", "derail-elec", "hub", "single"], gears: ["10", "11"],
+    brakes: ["hyd", "mech", "rim"], tyres: ["tubes", "tubeless"], susp: ["none", "front", "full"],
+    cond: ["dry", "mixed", "wet"], terrain: ["tarmac", "mixed", "off"], suspBrand: ["rs", "fox", "other"], freq: ["daily", "often", "weekly", "rare"]
+  };
+  function pickEnum(v, list, d) { return list.indexOf(v) >= 0 ? v : d; }
+  function num(v, d) { v = Number(v); return isFinite(v) && v >= 0 ? v : d; }
+  function sanitizeBike(raw) {
+    if (!raw || typeof raw !== "object" || !raw.profile || typeof raw.profile !== "object") { return null; }
+    var rp = raw.profile;
+    var p = {
+      name: String(rp.name || "").slice(0, 40),
+      type: pickEnum(rp.type, ENUM.type, "mtb"),
+      ebike: !!rp.ebike,
+      drive: pickEnum(rp.drive, ENUM.drive, "derail-mech"),
+      gears: pickEnum(String(rp.gears), ENUM.gears, "11"),
+      brakes: pickEnum(rp.brakes, ENUM.brakes, "hyd"),
+      tyres: pickEnum(rp.tyres, ENUM.tyres, "tubes"),
+      susp: pickEnum(rp.susp, ENUM.susp, "none"),
+      cond: pickEnum(rp.cond, ENUM.cond, "mixed"),
+      terrain: pickEnum(rp.terrain, ENUM.terrain, "mixed"),
+      suspBrand: pickEnum(rp.suspBrand, ENUM.suspBrand, "other"),
+      freq: pickEnum(rp.freq, ENUM.freq, "weekly"),
+      look: lookByKey(rp.look) ? rp.look : ""
+    };
+    var id = String(raw.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || uid();
+    var photo = (typeof raw.photo === "string" && raw.photo.length < 400000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(raw.photo)) ? raw.photo : "";
+    var b = { id: id, profile: p, photo: photo, jobs: {}, rides: [], wet: !!raw.wet, miles: num(raw.miles, 0), hours: num(raw.hours, 0), u: num(raw.u, Date.now()), history: [] };
+    var rj = raw.jobs && typeof raw.jobs === "object" ? raw.jobs : {};
+    Object.keys(rj).slice(0, 80).forEach(function (k) {
+      var j = rj[k];
+      if (j && typeof j === "object") { b.jobs[String(k).slice(0, 30)] = { miles: num(j.miles, 0), hours: num(j.hours, 0), at: num(j.at, Date.now()) }; }
+    });
+    (Array.isArray(raw.rides) ? raw.rides : []).slice(0, 200).forEach(function (r) {
+      if (r && typeof r === "object") { b.rides.push({ t: num(r.t, Date.now()), miles: num(r.miles, 0), hours: num(r.hours, 0), wet: !!r.wet, est: !!r.est }); }
+    });
+    (Array.isArray(raw.history) ? raw.history : []).slice(0, 60).forEach(function (h) {
+      if (h && typeof h === "object") { b.history.push({ t: num(h.t, Date.now()), name: String(h.name || "").slice(0, 80) }); }
+    });
+    return b;
+  }
+
+  // ---------- State ----------
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.bikes) { return s; }
+    } catch (e) {}
+    try {
+      var o = JSON.parse(localStorage.getItem("bike-service-tracker-v2"));
+      if (o && o.profile) {
+        var b = { id: uid(), profile: o.profile, photo: "", jobs: o.jobs || {}, rides: o.rides || [], wet: !!o.wet, miles: o.miles || 0, hours: o.hours || 0, u: Date.now() };
+        return { bikes: [b], cur: b.id, notifyDay: "" };
+      }
+    } catch (e) {}
+    return { bikes: [], cur: null, notifyDay: "" };
+  }
+  function save() {
+    var ok = true;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { ok = false; }
+    if (ok) { cloudPush(); }
+    return ok;
+  }
+  var state = load();
+  // make sure every bike has a record for every job it now shows
+  function normalize() {
+    state.bikes.forEach(function (b) {
+      if (!b.history) { b.history = []; }
+      ensureJobs(b, { days: 0, chain: 0, hours: 0 });
+    });
+  }
+  normalize();
+  var openIds = {};
+  var editingId = null;
+  var photoDraft = "";
+  var lookDraft = "";
+
+  function touch(b) { b.u = Date.now(); }
+  function cur() {
+    for (var i = 0; i < state.bikes.length; i++) { if (state.bikes[i].id === state.cur) { return state.bikes[i]; } }
+    return state.bikes[0] || null;
+  }
+  function findBike(id) {
+    for (var i = 0; i < state.bikes.length; i++) { if (state.bikes[i].id === id) { return state.bikes[i]; } }
+    return null;
+  }
+  function bikeName(b) { return b.profile.name || TYPE_NAMES[b.profile.type]; }
+  function jobsOf(b) { return buildJobs(b.profile); }
+
+  function initJob(job, init) {
+    var s = { miles: 0, hours: 0, at: Date.now() - init.days * DAY };
+    if (job.id === "wear" && init.chain > 0) { s.miles = Math.min(init.chain, job.every); }
+    if (job.unit === "hours" && init.hours > 0) { s.hours = Math.min(init.hours, job.every); }
+    return s;
+  }
+  function ensureJobs(b, init) {
+    jobsOf(b).forEach(function (j) { if (!b.jobs[j.id]) { b.jobs[j.id] = initJob(j, init); } });
+  }
+  function dueNow(b) {
+    return jobsOf(b).filter(function (j) { return b.jobs[j.id] && used(j, b.jobs[j.id], b.wet) >= 1; }).map(function (j) { return j.name; });
+  }
+
+  function remainingOne(unit, every, s) {
+    if (unit === "miles") {
+      var m = every - s.miles;
+      return m > 0 ? round1(m) + " miles left" : round1(-m) + " miles over";
+    }
+    if (unit === "hours") {
+      var h = every - s.hours;
+      return h > 0 ? round1(h) + " hours left" : round1(-h) + " hours over";
+    }
+    var elapsed = Math.floor((Date.now() - s.at) / DAY);
+    var left = every - elapsed;
+    if (left > 0) { return plural(left, "day") + " left"; }
+    if (left === 0) { return "Due today"; }
+    return plural(-left, "day") + " overdue";
+  }
+  function remaining(job, s, b) {
+    if (job.id === "lube" && b.wet) { return "Wet or muddy ride logged"; }
+    if (job.alt && usedOne(job.alt.unit, job.alt.every, s) > usedOne(job.unit, job.every, s)) {
+      return remainingOne(job.alt.unit, job.alt.every, s);
+    }
+    return remainingOne(job.unit, job.every, s);
+  }
+  function everyText(job) {
+    var base = job.unit === "days" && job.every === 7 ? "Every week" : "Every " + job.every + " " + job.unit;
+    if (job.alt) { base += " or every " + job.alt.every + " " + job.alt.unit + ", whichever comes first"; }
+    return base + (job.adjusted ? " (shortened for how you ride)" : "");
+  }
+
+  // ---------- Cloud sync ----------
+  function setSync(msg) { syncNote = msg; var el = $("syncText"); if (el) { el.textContent = msg; } }
+
+  function cloudPush() {
+    if (!sb || !user || !access || !access.has_access) { return; }
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(doPush, 1500);
+  }
+  async function doPush() {
+    if (!sb || !user || !access || !access.has_access || !state.bikes.length) { return; }
+    var rows = state.bikes.map(function (b) {
+      if (!b.u) { b.u = Date.now(); }
+      var d = {};
+      Object.keys(b).forEach(function (k) { if (k !== "photo") { d[k] = b[k]; } });
+      return { user_id: user.id, id: b.id, data: d, updated_at: new Date(b.u).toISOString() };
+    });
+    var r = await sb.from("bikes").upsert(rows, { onConflict: "user_id,id" });
+    setSync(r.error ? "Sync problem: " + r.error.message : "Synced just now.");
+  }
+  async function pullBikes() {
+    if (!sb || !user) { return; }
+    var r = await sb.from("bikes").select("id,data,updated_at");
+    if (r.error) { setSync("Could not reach your account: " + r.error.message); return; }
+    r.data.forEach(function (row) {
+      var ct = new Date(row.updated_at).getTime();
+      var local = findBike(row.id);
+      var nb = sanitizeBike(Object.assign({}, row.data || {}, { id: row.id }));
+      if (!nb) { return; }
+      nb.u = ct;
+      if (!local) { nb.photo = ""; state.bikes.push(nb); }
+      else if (ct > (local.u || 0)) { nb.photo = local.photo || ""; state.bikes[state.bikes.indexOf(local)] = nb; }
+    });
+    if (!state.cur && state.bikes.length) { state.cur = state.bikes[0].id; }
+    normalize();
+    save();
+    setSync("Synced just now.");
+  }
+  async function refreshAccess() {
+    if (!sb || !user) { return; }
+    var r = await sb.rpc("my_access");
+    access = r.error ? null : r.data;
+  }
+  async function onAuth(u) {
+    user = u;
+    if (!u) { access = null; route(); return; }
+    await refreshAccess();
+    if (access && access.has_access) { await pullBikes(); } else { setSync("Cloud sync is paused. Your bikes stay saved on this device."); }
+    route();
+    maybeNotify();
+  }
+
+  function trialDays() {
+    return access && access.trial_ends ? Math.ceil((new Date(access.trial_ends).getTime() - Date.now()) / DAY) : 0;
+  }
+  function planText() {
+    if (!access) { return "Checking your plan."; }
+    if (access.subscribed) { return "Subscribed. Thank you."; }
+    if (!access.paywall_on) { return "Everything is free right now."; }
+    var d = trialDays();
+    if (d > 0) { return "Free trial: " + plural(d, "day") + " left."; }
+    return "Your free trial has ended. Your bikes stay saved on this device. Syncing, friends and sharing are paused until you subscribe.";
+  }
+  function payHref() {
+    var base = CFG.PAY_LINK;
+    return base + (base.indexOf("?") < 0 ? "?" : "&") + "client_reference_id=" + encodeURIComponent(user.id) + "&prefilled_email=" + encodeURIComponent(user.email || "");
+  }
+
+  // ---------- Rendering ----------
+  function chipsHTML() {
+    var c = cur();
+    return state.bikes.map(function (b) {
+      return '<button class="chip" type="button" data-bike="' + b.id + '" aria-pressed="' + (c && c.id === b.id ? "true" : "false") + '">' + esc(bikeName(b)) + '</button>';
+    }).join("") + '<button class="chip" type="button" data-addbike="1">+ Add a bike</button>';
+  }
+
+  function jobHTML(job, b) {
+    var s = b.jobs[job.id];
+    var u = used(job, s, b.wet);
+    var t = tone(u);
+    var pct = Math.max(2, Math.min(u, 1) * 100);
+    return '<details class="job tone-' + t + '" data-id="' + job.id + '"' + (openIds[b.id + job.id] ? " open" : "") + '>' +
+      '<summary><span class="job-name">' + esc(job.name) + '</span><span class="pill">' + label(u) + '</span>' +
+      '<span class="job-left">' + remaining(job, s, b) + '</span></summary>' +
+      '<div class="job-body">' +
+      '<div class="bar" role="img" aria-label="' + Math.round(Math.min(u, 1) * 100) + ' percent of interval used"><i style="width:' + pct + '%"></i></div>' +
+      '<p class="every"><em>' + everyText(job) + '</em></p>' +
+      '<p class="tip">' + esc(job.tip) + '</p>' +
+      '<div class="actions"><button class="small" type="button" data-done="' + job.id + '">Mark done</button></div>' +
+      '</div></details>';
+  }
+  function groupHTML(title, jobs, b) {
+    return '<section class="group"><div class="group-head"><h2>' + esc(title) + '</h2><span class="count">' + plural(jobs.length, "job") + '</span></div>' +
+      '<div class="list">' + jobs.map(function (j) { return jobHTML(j, b); }).join("") + '</div></section>';
+  }
+
+  function renderBanner() {
+    var ban = $("trialBanner");
+    ban.hidden = true;
+    if (!sb || !user || !access || access.subscribed || !access.paywall_on) { return; }
+    var d = trialDays();
+    if (d > 14) { return; }
+    $("trialText").textContent = d > 0
+      ? "Your free trial ends in " + plural(d, "day") + ". After that, syncing, friends and sharing need a subscription. Your bikes stay saved on this device."
+      : "Your free trial has ended. Syncing, friends and sharing are paused. Your bikes stay saved on this device.";
+    ban.hidden = false;
+  }
+
+  function renderHome() {
+    var b = cur();
+    renderBanner();
+    $("chipsHome").innerHTML = chipsHTML();
+    var p = b.profile;
+    $("heroHome").innerHTML = '<div class="hero"><div class="pic">' + picHTML(b) + '</div></div>';
+    $("homeTitle").textContent = bikeName(b);
+    var desc = (p.ebike ? "Electric " + TYPE_NAMES[p.type].toLowerCase() : TYPE_NAMES[p.type]) + ", " + BRAKE_NAMES[p.brakes] + ", " +
+      (p.tyres === "tubeless" ? "tubeless" : "inner tube") + " tyres, " + SUSP_NAMES[p.susp] + ".";
+
+    var jobs = jobsOf(b), due = [], soon = [], rest = [];
+    jobs.forEach(function (j) {
+      var u = used(j, b.jobs[j.id], b.wet);
+      if (u >= 1) { due.push(j); } else if (u >= 0.8) { soon.push(j); } else { rest.push(j); }
+    });
+    var byUse = function (x, y) { return used(y, b.jobs[y.id], b.wet) - used(x, b.jobs[x.id], b.wet); };
+    var attention = due.sort(byUse).concat(soon.sort(byUse));
+    var summary;
+    if (due.length) { summary = "<strong>" + due.length + "</strong> to do now" + (soon.length ? ", <strong>" + soon.length + "</strong> coming up." : "."); }
+    else if (soon.length) { summary = "Nothing overdue. <strong>" + soon.length + "</strong> coming up."; }
+    else { summary = "Everything is up to date."; }
+    $("homeSub").innerHTML = esc(desc) + "<br>" + summary;
+
+    var html = "";
+    if (attention.length) { html += groupHTML("Needs attention", attention, b); }
+    GROUPS.forEach(function (g) {
+      var list = rest.filter(function (j) { return j.group === g; });
+      if (list.length) { html += groupHTML(g, list, b); }
+    });
+    $("groups").innerHTML = '<div style="display:flex;flex-direction:column;gap:22px">' + html + '</div>';
+    $("shareMsg").textContent = "";
+    var hist = (b.history || []).slice(0, 8);
+    $("historySec").hidden = !hist.length;
+    $("historyList").innerHTML = hist.map(function (h) {
+      return "<div><span>" + esc(h.name) + "</span><span>" + shortDate(h.t) + "</span></div>";
+    }).join("");
+  }
+
+  function renderRides() {
+    var b = cur();
+    $("chipsRide").innerHTML = chipsHTML();
+    $("rideSub").textContent = "Logging for " + bikeName(b) + ". Every ride moves each job closer to its next service.";
+    var rides = b.rides.slice(0, 8);
+    $("rideList").innerHTML = rides.length ? rides.map(function (r) {
+      return "<div><span>" + shortDate(r.t) + " &middot; " + round1(r.miles) + " miles" + (r.wet ? " &middot; wet" : "") + "</span><span>" +
+        round1(r.hours) + " h" + (r.est ? " (est.)" : "") + "</span></div>";
+    }).join("") : '<p class="hint">No rides logged yet.</p>';
+    $("rideTotals").textContent = round1(b.miles) + " miles, " + round1(b.hours) + " hours in total";
+  }
+
+  function renderBikes() {
+    $("bikeCards").innerHTML = state.bikes.map(function (b) {
+      var n = dueNow(b).length;
+      var status = n ? n + " to do now" : "Up to date";
+      return '<div class="bikecard"><div class="pic">' + picHTML(b) + '</div><div class="info">' +
+        '<h3>' + esc(bikeName(b)) + '</h3>' +
+        '<p class="sub">' + TYPE_NAMES[b.profile.type] + ", " + round1(b.miles) + " miles logged. " + status + '.</p>' +
+        '<div class="row"><button class="small primary" type="button" data-open="' + b.id + '">Open</button>' +
+        '<button class="small" type="button" data-edit="' + b.id + '">Edit</button></div></div></div>';
+    }).join("");
+  }
+
+  function updatePhotoPreview() {
+    var fake = { photo: photoDraft, profile: { type: $("fType").value, susp: $("fSusp").value, ebike: $("fEbike").checked, look: lookDraft, name: $("fName").value } };
+    $("photoPreview").innerHTML = picHTML(fake);
+    $("photoClear").hidden = !photoDraft;
+  }
+  function renderLooks() {
+    $("looks").innerHTML = LOOKS.map(function (l) {
+      return '<button class="look" type="button" data-look="' + l.k + '" aria-pressed="' + (lookDraft === l.k ? "true" : "false") + '">' +
+        '<span class="pic" aria-hidden="true">' + bikeSVG(l, l.susp, l.ebike) + '</span><span>' + esc(l.name) + '</span></button>';
+    }).join("");
+  }
+  function pickLook(k, keepMotor) {
+    var l = lookByKey(k);
+    if (!l) { return; }
+    lookDraft = k;
+    $("fType").value = l.type;
+    $("fSusp").value = l.susp;
+    if (!keepMotor) { $("fEbike").checked = l.ebike; }
+    syncFields();
+    renderLooks();
+    updatePhotoPreview();
+  }
+  function syncFields() {
+    $("gearsField").hidden = $("fDrive").value.indexOf("derail") !== 0;
+    $("hoursField").hidden = $("fSusp").value === "none";
+    $("brandField").hidden = $("fSusp").value === "none";
+  }
+
+  function fillForm() {
+    var b = editingId ? findBike(editingId) : null;
+    if (editingId && !b) { editingId = null; }
+    $("bikeForm").reset();
+    $("fPhoto").value = "";
+    $("bikeMsg").textContent = "";
+    $("signinHint").hidden = !(sb && !user && !state.bikes.length);
+    if (b) {
+      var p = b.profile;
+      $("fName").value = p.name || "";
+      $("fType").value = p.type;
+      $("fEbike").checked = !!p.ebike;
+      $("fDrive").value = p.drive;
+      $("fGears").value = p.gears || "11";
+      $("fBrakes").value = p.brakes;
+      $("fTyres").value = p.tyres;
+      $("fSusp").value = p.susp;
+      $("fCond").value = p.cond;
+      $("fTerrain").value = p.terrain;
+      $("fBrand").value = p.suspBrand || "other";
+      $("fFreq").value = p.freq || "weekly";
+      photoDraft = b.photo || "";
+      lookDraft = lookOf(p).k;
+      $("editTitle").textContent = "Edit " + bikeName(b);
+      $("editSub").textContent = "Change an answer and the schedule updates. Progress on jobs you already have is kept.";
+      $("startHead").textContent = "For any jobs this change adds";
+      $("bikeSave").textContent = "Save changes";
+      $("dangerCard").hidden = false;
+    } else {
+      photoDraft = "";
+      lookDraft = "hardtail";
+      $("editTitle").textContent = state.bikes.length ? "Add a bike" : "Set up your first bike";
+      $("editSub").textContent = "Answer a few questions and the schedule is built around your bike and how you ride it. You can change any answer later.";
+      $("startHead").textContent = "Where it is at today";
+      $("bikeSave").textContent = "Build my schedule";
+      $("dangerCard").hidden = true;
+    }
+    $("deleteBtn").textContent = "Delete this bike";
+    syncFields();
+    renderLooks();
+    updatePhotoPreview();
+  }
+
+  // ---------- Images ----------
+  function loadImage(file) {
+    return new Promise(function (resolve, reject) {
+      var rd = new FileReader();
+      rd.onerror = function () { reject(new Error("That file could not be read.")); };
+      rd.onload = function () {
+        var img = new Image();
+        img.onload = function () { resolve(img); };
+        img.onerror = function () { reject(new Error("That file could not be read as a photo.")); };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(file);
+    });
+  }
+  function drawSmall(img, max) {
+    var k = Math.min(1, max / Math.max(img.width, img.height));
+    var c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * k));
+    c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+  function toBlob(canvas) {
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (b) { if (b) { resolve(b); } else { reject(new Error("Could not prepare the photo.")); } }, "image/jpeg", 0.8);
+    });
+  }
+
+  // ---------- Bike actions ----------
+  function saveBike(e) {
+    e.preventDefault();
+    var p = {
+      name: $("fName").value.trim(), type: $("fType").value, ebike: $("fEbike").checked,
+      drive: $("fDrive").value, gears: $("fGears").value, brakes: $("fBrakes").value,
+      tyres: $("fTyres").value, susp: $("fSusp").value, cond: $("fCond").value, terrain: $("fTerrain").value,
+      suspBrand: $("fBrand").value, freq: $("fFreq").value
+    };
+    p.look = lookDraft || lookOf(p).k;
+    var init = { days: OFFSETS[$("fService").value] || 0, chain: parseFloat($("fChain").value) || 0, hours: parseFloat($("fHours").value) || 0 };
+    var b = editingId ? findBike(editingId) : null;
+    if (b) {
+      b.profile = p; b.photo = photoDraft;
+    } else {
+      b = { id: uid(), profile: p, photo: photoDraft, jobs: {}, rides: [], wet: false, miles: 0, hours: 0 };
+      state.bikes.push(b);
+    }
+    ensureJobs(b, init);
+    touch(b);
+    state.cur = b.id;
+    if (!save()) {
+      $("bikeMsg").className = "msg";
+      $("bikeMsg").textContent = "Could not save. Browser storage may be full or blocked. Try a smaller photo.";
+      return;
+    }
+    editingId = null;
+    location.hash = "#home";
+    route();
+  }
+
+  function logRide(e) {
+    e.preventDefault();
+    var b = cur(), msg = $("rideMsg");
+    var miles = parseFloat($("rideMiles").value);
+    if (!(miles > 0)) { msg.className = "msg"; msg.textContent = "Enter the miles you rode, as a number above 0."; return; }
+    var mins = parseFloat($("rideMins").value);
+    var est = !(mins > 0);
+    var hours = est ? miles / (SPEED[b.profile.type] || 10) : mins / 60;
+    var wet = $("rideWet").checked;
+    Object.keys(b.jobs).forEach(function (id) { b.jobs[id].miles += miles; b.jobs[id].hours += hours; });
+    b.miles += miles; b.hours += hours;
+    if (wet) { b.wet = true; }
+    b.rides.unshift({ t: Date.now(), miles: miles, hours: hours, wet: wet, est: est });
+    if (b.rides.length > 200) { b.rides.length = 200; }
+    touch(b);
+    save();
+    $("rideMiles").value = ""; $("rideMins").value = ""; $("rideWet").checked = false;
+    msg.className = "msg ok";
+    msg.textContent = "Saved " + round1(miles) + " miles to " + bikeName(b) + ".";
+    renderRides();
+  }
+
+  function markDone(id) {
+    var b = cur(), st = b.jobs[id];
+    if (!st) { return; }
+    st.miles = 0; st.hours = 0; st.at = Date.now();
+    if (id === "lube") { b.wet = false; }
+    var job = jobsOf(b).filter(function (j) { return j.id === id; })[0];
+    if (!b.history) { b.history = []; }
+    b.history.unshift({ t: Date.now(), name: job ? job.name : id });
+    if (b.history.length > 60) { b.history.length = 60; }
+    touch(b);
+    save();
+    renderHome();
+  }
+
+  function goEdit(id) {
+    editingId = id;
+    if (location.hash === "#edit") { route(); } else { location.hash = "#edit"; }
+  }
+
+  function shareBike() {
+    var b = cur(), n = dueNow(b);
+    var text = bikeName(b) + ": " + (n.length ? plural(n.length, "job") + " due (" + n.slice(0, 3).join(", ") + ")" : "all jobs up to date") + ".";
+    var url = location.href.split("#")[0];
+    var msg = $("shareMsg");
+    if (navigator.share) {
+      navigator.share({ title: "Bike service tracker", text: text, url: url }).catch(function () {});
+      return;
+    }
+    var full = text + " " + url;
+    var done = function () { msg.className = "msg ok"; msg.textContent = "Copied to your clipboard."; };
+    var fail = function () { msg.className = "msg"; msg.textContent = "Could not copy. " + full; };
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(full).then(done, fail); } else { fail(); }
+  }
+
+  // two-tap confirmation, since pop-up dialogs are not used
+  var armedBtn = null, armedTimer = null;
+  function confirmTap(btn, label) {
+    if (armedBtn === btn) { clearTimeout(armedTimer); armedBtn = null; return true; }
+    armedBtn = btn;
+    btn.setAttribute("data-label", btn.textContent);
+    btn.textContent = label;
+    clearTimeout(armedTimer);
+    armedTimer = setTimeout(function () {
+      if (btn.isConnected) { btn.textContent = btn.getAttribute("data-label"); }
+      armedBtn = null;
+    }, 4000);
+    return false;
+  }
+
+  // ---------- Reminders ----------
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+  function makeCalendar() {
+    var res = icsText(state.bikes, bikeName);
+    var msg = $("icsMsg");
+    if (!res.count) {
+      msg.className = "msg";
+      msg.textContent = "Nothing to add yet. Log a few rides so mileage jobs get dates.";
+      return;
+    }
+    download("bike-jobs.ics", res.text, "text/calendar");
+    msg.className = "msg ok";
+    msg.textContent = "Downloaded " + plural(res.count, "reminder") + ". Open the file to add them to your calendar.";
+  }
+  function notifyStatus() {
+    var m = $("notifyMsg"), btn = $("notifyBtn");
+    if (!("Notification" in window)) { btn.hidden = true; m.className = "msg"; m.textContent = "This browser does not support notifications."; return; }
+    if (Notification.permission === "granted") { btn.hidden = true; m.className = "msg ok"; m.textContent = "Notifications are on."; }
+    else if (Notification.permission === "denied") { btn.hidden = true; m.className = "msg"; m.textContent = "Notifications are blocked. Allow them for this site in your browser settings."; }
+    else { btn.hidden = false; m.textContent = ""; }
+  }
+  function turnOnNotifications() {
+    if (!("Notification" in window)) { return; }
+    Notification.requestPermission().then(function () { notifyStatus(); maybeNotify(); });
+  }
+  function maybeNotify() {
+    if (!("Notification" in window) || Notification.permission !== "granted") { return; }
+    var today = new Date().toDateString();
+    if (state.notifyDay === today) { return; }
+    var lines = [];
+    state.bikes.forEach(function (b) {
+      var n = dueNow(b);
+      if (n.length) { lines.push(bikeName(b) + ": " + plural(n.length, "job") + " due (" + n.slice(0, 2).join(", ") + ")"); }
+    });
+    if (!lines.length) { return; }
+    state.notifyDay = today;
+    save();
+    try { new Notification("Bike jobs due", { body: lines.join("\n") }); } catch (e) {}
+  }
+
+  // ---------- Account ----------
+  var authMode = "in";
+  function setAuthMode(m) {
+    authMode = m;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (c) {
+      c.setAttribute("aria-pressed", c.getAttribute("data-tab") === m ? "true" : "false");
+    });
+    $("unameField").hidden = m !== "up";
+    $("ageRow").hidden = m !== "up";
+    $("authBtn").textContent = m === "up" ? "Create account" : "Sign in";
+    $("aPass").setAttribute("autocomplete", m === "up" ? "new-password" : "current-password");
+    $("authMsg").textContent = "";
+  }
+
+  function renderAccount() {
+    $("acctOff").hidden = !!sb;
+    $("acctOut").hidden = !(sb && !user);
+    $("acctIn").hidden = !(sb && user);
+    $("acctMsg").textContent = "";
+    if (!sb) { $("acctSub").textContent = "Optional. The site works fully without one."; return; }
+    if (!user) { $("acctSub").textContent = "Sign in to keep your bikes on every device, add friends and share photos."; setAuthMode(authMode); return; }
+    $("acctSub").textContent = "You are signed in.";
+    $("acctName").textContent = access && access.username ? "@" + access.username : "Your account";
+    $("acctMail").textContent = user.email || "";
+    $("acctPlan").textContent = planText();
+    var show = !!(CFG.PAY_LINK && access && !access.subscribed && access.paywall_on);
+    $("subLink").hidden = !show;
+    if (show) { $("subLink").href = payHref(); }
+    $("syncText").textContent = syncNote || "Your bikes are copied to your account so they follow you to any device.";
+  }
+
+  async function submitAuth(e) {
+    e.preventDefault();
+    var msg = $("authMsg");
+    msg.className = "msg";
+    var email = $("aEmail").value.trim(), pass = $("aPass").value;
+    if (!email || pass.length < 8) { msg.textContent = "Enter your email and a password of at least 8 characters."; return; }
+    if (authMode === "up") {
+      var name = $("aUser").value.trim().toLowerCase();
+      if (!/^[a-z0-9_]{3,20}$/.test(name)) { msg.textContent = "Username must be 3 to 20 letters, numbers or underscores."; return; }
+      if (!$("aAge").checked) { msg.textContent = "Tick the box to confirm you are 13 or older."; return; }
+      var t = await sb.rpc("username_taken", { u: name });
+      if (t.data === true) { msg.textContent = "That username is taken."; return; }
+      var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { username: name } } });
+      if (r.error) { msg.textContent = r.error.message; return; }
+      if (!r.data.session) { msg.className = "msg ok"; msg.textContent = "Check your email to confirm your account, then sign in."; return; }
+    } else {
+      var r2 = await sb.auth.signInWithPassword({ email: email, password: pass });
+      if (r2.error) { msg.textContent = r2.error.message; return; }
+    }
+    $("aPass").value = "";
+  }
+
+  async function signOut(clear) {
+    await sb.auth.signOut();
+    user = null; access = null;
+    if (clear) {
+      state = { bikes: [], cur: null, notifyDay: "" };
+      save();
+    }
+    location.hash = clear ? "#home" : "#account";
+    route();
+  }
+
+  async function deleteAccount(btn) {
+    if (!confirmTap(btn, "Tap again to delete your account for good")) { return; }
+    var msg = $("acctMsg");
+    msg.className = "msg";
+    try {
+      var bucket = sb.storage.from("bike-photos");
+      var list = await bucket.list(user.id, { limit: 1000 });
+      if (list.data && list.data.length) {
+        await bucket.remove(list.data.map(function (f) { return user.id + "/" + f.name; }));
+      }
+      var r = await sb.rpc("delete_my_account");
+      if (r.error) { throw r.error; }
+    } catch (err) { msg.textContent = err.message || "Could not delete the account."; return; }
+    await sb.auth.signOut();
+    user = null; access = null;
+    location.hash = "#account";
+    route();
+    $("acctMsg").className = "msg ok";
+  }
+
+  // ---------- Friends ----------
+  function peopleRows(items, kind) {
+    return items.map(function (f) {
+      var buttons = "";
+      if (kind === "incoming") {
+        buttons = '<button class="small primary" type="button" data-accept="' + f.id + '">Accept</button><button class="small" type="button" data-remove="' + f.id + '">Decline</button>';
+      } else if (kind === "sent") {
+        buttons = '<button class="small" type="button" data-remove="' + f.id + '">Cancel</button>';
+      } else {
+        buttons = '<button class="small" type="button" data-remove="' + f.id + '" data-confirm="1">Remove</button>';
+      }
+      return '<div class="person"><strong>@' + esc(f.username) + '</strong><div class="actions">' + buttons + '</div></div>';
+    }).join("");
+  }
+
+  async function loadFriends() {
+    var el = $("friendLists");
+    var r = await sb.rpc("get_friends");
+    if (r.error) { el.innerHTML = '<p class="hint">Could not load your friends.</p>'; return; }
+    var incoming = r.data.filter(function (f) { return f.status === "pending" && f.incoming; });
+    var sent = r.data.filter(function (f) { return f.status === "pending" && !f.incoming; });
+    var friends = r.data.filter(function (f) { return f.status === "accepted"; });
+    var html = "";
+    if (incoming.length) { html += '<section class="group"><h2>Requests</h2><div class="card">' + peopleRows(incoming, "incoming") + '</div></section>'; }
+    html += '<section class="group"><h2>My friends</h2><div class="card">' + (friends.length ? peopleRows(friends, "friend") : '<p class="hint">No friends yet.</p>') + '</div></section>';
+    if (sent.length) { html += '<section class="group"><h2>Waiting for a reply</h2><div class="card">' + peopleRows(sent, "sent") + '</div></section>'; }
+    el.innerHTML = html;
+  }
+
+  async function loadFeed() {
+    var el = $("feed");
+    var r = await sb.rpc("get_feed");
+    if (r.error) { el.innerHTML = '<p class="hint">Could not load the feed.</p>'; return; }
+    if (!r.data.length) { el.innerHTML = '<p class="hint">No posts yet. Share a bike, or add a friend to see theirs.</p>'; return; }
+    el.innerHTML = r.data.map(function (p) {
+      var img = "";
+      if (p.photo_path) {
+        var url = sb.storage.from("bike-photos").getPublicUrl(p.photo_path).data.publicUrl;
+        img = '<div class="pic"><img src="' + esc(url) + '" alt="Photo of ' + esc(p.bike_name) + '" loading="lazy"></div>';
+      }
+      var own = user && p.user_id === user.id;
+      return '<article class="card post">' + img +
+        '<p><strong>@' + esc(p.username) + '</strong> &middot; ' + esc(p.bike_name) + '</p>' +
+        (p.caption ? '<p>' + esc(p.caption) + '</p>' : '') +
+        '<p class="hint">' + shortDate(p.created_at) + '</p>' +
+        (own ? '<div class="actions"><button class="small" type="button" data-delpost="' + esc(p.id) + '" data-path="' + esc(p.photo_path || "") + '">Delete</button></div>' : '') +
+        '</article>';
+    }).join("");
+  }
+
+  async function renderFriends() {
+    var gate = $("friendsGate"), main = $("friendsMain");
+    if (!sb) {
+      gate.hidden = false; main.hidden = true;
+      $("gateMsg").textContent = "Friends are not switched on yet. The site owner needs to finish the setup.";
+      $("gateBtn").hidden = true;
+      return;
+    }
+    if (!user) {
+      gate.hidden = false; main.hidden = true;
+      $("gateMsg").textContent = "Sign in to add friends and share your bikes.";
+      $("gateBtn").hidden = false;
+      return;
+    }
+    gate.hidden = true; main.hidden = false;
+    $("postForm").hidden = !state.bikes.length;
+    $("pBike").innerHTML = state.bikes.map(function (b) { return '<option value="' + b.id + '">' + esc(bikeName(b)) + '</option>'; }).join("");
+    await Promise.all([loadFeed(), loadFriends()]);
+  }
+
+  async function submitPost(e) {
+    e.preventDefault();
+    var msg = $("postMsg");
+    msg.className = "msg";
+    if (!access || !access.has_access) { msg.textContent = "Your free trial has ended. Subscribe on the Account page to share."; return; }
+    var b = findBike($("pBike").value);
+    if (!b) { msg.textContent = "Add a bike first."; return; }
+    var file = $("pPhoto").files && $("pPhoto").files[0];
+    var caption = $("pCaption").value.trim().slice(0, 280);
+    if (!file && !caption) { msg.textContent = "Add a photo or a caption."; return; }
+    var path = null;
+    try {
+      if (file) {
+        var blob = await toBlob(drawSmall(await loadImage(file), 1000));
+        path = user.id + "/" + uid() + ".jpg";
+        var up = await sb.storage.from("bike-photos").upload(path, blob, { contentType: "image/jpeg" });
+        if (up.error) { throw up.error; }
+      }
+      var ins = await sb.from("posts").insert({ bike_name: bikeName(b).slice(0, 60), caption: caption, photo_path: path });
+      if (ins.error) { throw ins.error; }
+    } catch (err) { msg.textContent = err.message || "Could not share that."; return; }
+    $("pPhoto").value = ""; $("pCaption").value = "";
+    msg.className = "msg ok";
+    msg.textContent = "Shared with your friends.";
+    loadFeed();
+  }
+
+  async function submitFriend(e) {
+    e.preventDefault();
+    var msg = $("friendMsg");
+    msg.className = "msg";
+    var name = $("friendUser").value.trim().toLowerCase().replace(/^@/, "");
+    if (!name) { msg.textContent = "Type their username."; return; }
+    var r = await sb.rpc("send_request", { uname: name });
+    if (r.error) { msg.textContent = r.error.message; return; }
+    $("friendUser").value = "";
+    msg.className = "msg ok";
+    msg.textContent = r.data === "accepted" ? "You are now friends." : "Request sent.";
+    loadFriends();
+  }
+
+  // ---------- Routing ----------
+  var VIEWS = ["home", "ride", "bikes", "edit", "friends", "remind", "account", "about"];
+  function route() {
+    var h = location.hash.replace("#", "");
+    if (VIEWS.indexOf(h) < 0) { h = "home"; }
+    if (!state.bikes.length && (h === "home" || h === "ride" || h === "bikes")) { h = "edit"; editingId = null; }
+    if (state.bikes.length && !findBike(state.cur)) { state.cur = state.bikes[0].id; }
+    VIEWS.forEach(function (v) { $("view-" + v).hidden = v !== h; });
+    var navKey = h === "edit" ? "bikes" : h;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-link]"), function (a) {
+      if (a.getAttribute("data-link") === navKey) { a.setAttribute("aria-current", "page"); } else { a.removeAttribute("aria-current"); }
+    });
+    if (h === "home") { renderHome(); }
+    if (h === "ride") { renderRides(); }
+    if (h === "bikes") { renderBikes(); }
+    if (h === "edit") { fillForm(); }
+    if (h === "friends") { renderFriends(); }
+    if (h === "remind") { notifyStatus(); $("icsMsg").textContent = ""; }
+    if (h === "account") { renderAccount(); }
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Events ----------
+  $("bikeForm").addEventListener("submit", saveBike);
+  $("rideForm").addEventListener("submit", logRide);
+  $("fDrive").addEventListener("change", syncFields);
+  $("fSusp").addEventListener("change", syncFields);
+  $("fType").addEventListener("change", function () {
+    var t = $("fType").value;
+    var susp = t === "mtb" ? "front" : "none";
+    pickLook(defaultLookKey(t, susp, $("fEbike").checked), true);
+  });
+  function setLookOnly(k) { lookDraft = k; renderLooks(); updatePhotoPreview(); }
+  $("fSusp").addEventListener("change", function () {
+    var l = lookByKey(lookDraft);
+    if (l && l.type === "mtb") { setLookOnly(defaultLookKey("mtb", $("fSusp").value, $("fEbike").checked)); }
+    else { updatePhotoPreview(); }
+  });
+  $("fEbike").addEventListener("change", function () {
+    var l = lookByKey(lookDraft);
+    if (l && (l.type === "hybrid" || l.type === "mtb")) { setLookOnly(defaultLookKey(l.type, $("fSusp").value, $("fEbike").checked)); }
+    else { updatePhotoPreview(); }
+  });
+  $("looks").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-look]");
+    if (b) { pickLook(b.getAttribute("data-look"), false); }
+  });
+  $("fName").addEventListener("input", updatePhotoPreview);
+
+  $("fPhoto").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    if (!f) { return; }
+    loadImage(f).then(function (img) {
+      photoDraft = drawSmall(img, 900).toDataURL("image/jpeg", 0.78);
+      updatePhotoPreview();
+    }).catch(function (err) { $("bikeMsg").className = "msg"; $("bikeMsg").textContent = err.message; });
+  });
+  $("photoClear").addEventListener("click", function () { photoDraft = ""; $("fPhoto").value = ""; updatePhotoPreview(); });
+
+  function chipClick(e) {
+    var pick = e.target.closest("[data-bike]");
+    if (pick) { state.cur = pick.getAttribute("data-bike"); save(); route(); return; }
+    if (e.target.closest("[data-addbike]")) { goEdit(null); }
+  }
+  $("chipsHome").addEventListener("click", chipClick);
+  $("chipsRide").addEventListener("click", chipClick);
+
+  $("groups").addEventListener("click", function (e) {
+    var d = e.target.closest("[data-done]");
+    if (d) { markDone(d.getAttribute("data-done")); }
+  });
+  $("groups").addEventListener("toggle", function (e) {
+    var el = e.target, b = cur();
+    if (el && el.getAttribute && el.getAttribute("data-id") && b) { openIds[b.id + el.getAttribute("data-id")] = el.open; }
+  }, true);
+
+  $("bikeCards").addEventListener("click", function (e) {
+    var o = e.target.closest("[data-open]"), ed = e.target.closest("[data-edit]");
+    if (o) { state.cur = o.getAttribute("data-open"); save(); location.hash = "#home"; route(); }
+    if (ed) { goEdit(ed.getAttribute("data-edit")); }
+  });
+  $("addBike").addEventListener("click", function () { goEdit(null); });
+  $("exportBtn").addEventListener("click", function () {
+    var msg = $("backupMsg");
+    if (!state.bikes.length) { msg.className = "msg"; msg.textContent = "There are no bikes to back up yet."; return; }
+    var d = new Date();
+    var name = "bike-tracker-backup-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + ".json";
+    download(name, JSON.stringify({ app: "bike-service-tracker", version: 1, exported: d.toISOString(), bikes: state.bikes }), "application/json");
+    msg.className = "msg ok";
+    msg.textContent = "Saved " + plural(state.bikes.length, "bike") + " to " + name + ". Keep it somewhere safe.";
+  });
+  $("importFile").addEventListener("change", function () {
+    var input = this, f = input.files && input.files[0], msg = $("backupMsg");
+    if (!f) { return; }
+    msg.className = "msg";
+    if (f.size > 12 * 1024 * 1024) { msg.textContent = "That file is too big to be a bike tracker backup."; input.value = ""; return; }
+    var rd = new FileReader();
+    rd.onerror = function () { msg.textContent = "That file could not be read."; };
+    rd.onload = function () {
+      var added = 0, updated = 0;
+      try {
+        var data = JSON.parse(rd.result);
+        if (!data || !Array.isArray(data.bikes)) { throw new Error("shape"); }
+        data.bikes.slice(0, 20).forEach(function (raw) {
+          var nb = sanitizeBike(raw);
+          if (!nb) { return; }
+          var local = findBike(nb.id);
+          if (!local) { state.bikes.push(nb); added++; }
+          else if (nb.u > (local.u || 0)) { state.bikes[state.bikes.indexOf(local)] = nb; updated++; }
+        });
+      } catch (err) {
+        msg.textContent = "That file is not a bike tracker backup.";
+        input.value = "";
+        return;
+      }
+      normalize();
+      if (!state.cur && state.bikes.length) { state.cur = state.bikes[0].id; }
+      save();
+      renderBikes();
+      if (added + updated) {
+        msg.className = "msg ok";
+        msg.textContent = "Restored " + plural(added + updated, "bike") + ".";
+      } else {
+        msg.textContent = "Nothing new in that file. You already have those bikes.";
+      }
+      input.value = "";
+    };
+    rd.readAsText(f);
+  });
+  $("shareBtn").addEventListener("click", shareBike);
+  $("icsBtn").addEventListener("click", makeCalendar);
+  $("notifyBtn").addEventListener("click", turnOnNotifications);
+
+  $("freshBtn").addEventListener("click", function () {
+    var b = findBike(editingId);
+    if (!b) { return; }
+    b.jobs = {}; b.wet = false;
+    ensureJobs(b, { days: 0, chain: 0, hours: 0 });
+    touch(b);
+    save();
+    $("bikeMsg").className = "msg ok";
+    $("bikeMsg").textContent = "All jobs restarted from today.";
+  });
+  $("deleteBtn").addEventListener("click", function () {
+    if (!confirmTap($("deleteBtn"), "Tap again to delete this bike and its rides")) { return; }
+    var id = editingId;
+    state.bikes = state.bikes.filter(function (b) { return b.id !== id; });
+    state.cur = state.bikes.length ? state.bikes[0].id : null;
+    editingId = null;
+    save();
+    if (sb && user) { sb.from("bikes").delete().eq("id", id).then(function () {}); }
+    location.hash = state.bikes.length ? "#bikes" : "#edit";
+    route();
+  });
+
+  // account and friends
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (c) {
+    c.addEventListener("click", function () { setAuthMode(c.getAttribute("data-tab")); });
+  });
+  $("authForm").addEventListener("submit", function (e) { if (sb) { submitAuth(e); } else { e.preventDefault(); } });
+  $("syncBtn").addEventListener("click", async function () {
+    if (!access || !access.has_access) { setSync("Cloud sync is paused. Subscribe to turn it back on."); return; }
+    await pullBikes();
+    await doPush();
+    route();
+  });
+  $("signOutBtn").addEventListener("click", function () { signOut(false); });
+  $("signOutClearBtn").addEventListener("click", function () {
+    if (confirmTap($("signOutClearBtn"), "Tap again to sign out and clear this device")) { signOut(true); }
+  });
+  $("deleteAcctBtn").addEventListener("click", function () { deleteAccount($("deleteAcctBtn")); });
+  $("postForm").addEventListener("submit", function (e) { if (sb && user) { submitPost(e); } else { e.preventDefault(); } });
+  $("friendForm").addEventListener("submit", function (e) { if (sb && user) { submitFriend(e); } else { e.preventDefault(); } });
+
+  $("friendLists").addEventListener("click", async function (e) {
+    var a = e.target.closest("[data-accept]"), rm = e.target.closest("[data-remove]");
+    if (a) {
+      var r = await sb.rpc("accept_request", { req_id: Number(a.getAttribute("data-accept")) });
+      if (!r.error) { loadFriends(); loadFeed(); }
+    } else if (rm) {
+      if (rm.getAttribute("data-confirm") && !confirmTap(rm, "Tap again to remove")) { return; }
+      var r2 = await sb.rpc("remove_friendship", { req_id: Number(rm.getAttribute("data-remove")) });
+      if (!r2.error) { loadFriends(); loadFeed(); }
+    }
+  });
+  $("feed").addEventListener("click", async function (e) {
+    var d = e.target.closest("[data-delpost]");
+    if (!d || !confirmTap(d, "Tap again to delete")) { return; }
+    var path = d.getAttribute("data-path");
+    var r = await sb.from("posts").delete().eq("id", d.getAttribute("data-delpost"));
+    if (!r.error && path) { await sb.storage.from("bike-photos").remove([path]); }
+    loadFeed();
+  });
+
+  // hide cloud-only links when accounts are not set up
+  if (!sb) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-cloud]"), function (a) { a.hidden = true; });
+  }
+
+  if (sb) {
+    sb.auth.onAuthStateChange(function (ev, session) {
+      var u = session ? session.user : null;
+      setTimeout(function () { onAuth(u); }, 0);
+    });
+  }
+
+  window.addEventListener("hashchange", route);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { maybeNotify(); } });
+  route();
+  maybeNotify();
+})();
+</script>
+</body>
+</html>
